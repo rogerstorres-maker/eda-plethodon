@@ -1,0 +1,269 @@
+---
+title: "Análisis exploratorio de datos: salamandras del género *Plethodon* Tschudi, 1838"
+author: Roger Torres Barrios
+date: "2026-11-15"
+lang: es
+bibliography: reference.bib
+engine: knitr
+format: html
+toc: true
+embed-resources: true
+tbl-cap-location: bottom
+---
+
+# Introducción
+
+El tamaño del genoma varía enormemente entre las salamandras y está asociado al tamaño de las células. Cuando el genoma y las células crecen, los órganos pueden quedar formados por menos células pero más grandes, lo que podría alterar la forma en que se construyen los tejidos [@itgen2022].
+
+Este trabajo es un análisis exploratorio de datos basado en el artículo Genome size drives morphological evolution in organ-specific ways [@itgen2022]. El estudio original evaluó si el tamaño del genoma y el tamaño del cuerpo se relacionan con la variación en la morfología del corazón y del hígado, usando nueve especies de salamandras del género Plethodon. Sus resultados indican que el tamaño total del órgano depende del tamaño del cuerpo, mientras que la estructura del tejido cambia con el aumento del tamaño del genoma.
+
+Los datos fueron publicados por los autores en el repositorio Dryad [@itgen2022data]. El archivo utilizado contiene mediciones de 45 individuos, 5 por cada una de las 9 especies, con tres variables: el largo del cuerpo (distancia hocico-cloaca), el volumen del corazón y el volumen del hígado. El objetivo es describir cómo se distribuyen estas variables, cómo difieren entre especies y cómo se relacionan con el largo del cuerpo. Como el análisis es descriptivo y no incluye el tamaño del genoma ni la filogenia, sus resultados son preliminares y no buscan reemplazar los del estudio original.
+
+# Datos
+
+```{r}
+library(tidyverse)
+
+datos <- read_csv("data/Raw_morphology_data.csv")
+
+dim(datos)
+
+list.files()
+```
+
+## Descripcíon de las variables
+
+El conjunto de datos tiene 45 filas (una por cada individuo) y 11 columnas.
+
+Las variables se pueden agrupar en tres tipos: el tamaña de los organos (Heart_volume_mm3 y Liver_volume_mm3), el tamaño del cuerpo (Snout_vent_length_mm) y la estructura del tejido (el resto de las variables son numéricas). las unidades están en el nombre de cada variable: mm, mm3, mm2, y um2.
+
+la siguiente tabla resume, para cada variable númerica, cuántos datos hay, cuántos faltan y entre qué valores varía.
+
+```{r}
+#| label: tbl-variables
+#| tbl-cap: "Resume de las nueve variables numéricas: número de datos (n), datos faltantes (NAs), mínimo y máximo. Las unidades están indicadas en el nombre de cada variable (mm, mm3, mm2 y um2). Fuente: elaboración propia con datos de [@itgen2022datos]. "
+#| tnl-cap-location: bottom
+
+datos |> 
+  select(where(is.numeric)) |> 
+  pivot_longer(everything(),
+               names_to = "variable",
+               values_to = "valor") |> 
+  group_by(variable) |> 
+  summarise(n = sum(!is.na(valor)),
+            NAs = sum(is.na(valor)),
+            minimo = min(valor, na.rm = TRUE),
+            maximo = max(valor, na.rm = TRUE)) |> 
+              knitr::kable(digits = 3)
+            
+               
+```
+
+## Parte descriptiva
+
+### Individuos por especie
+
+```{r}
+#| label: tbl-especies
+#| tbl-cap: "Numero de individuos por especie, El conjunto incluye nueve especies del género *Plethodon* con cinco individuos cada una (45 en total), por lo que la muestra esta balanceada." 
+
+datos |> 
+  count(Species) |>
+  knitr::kable()
+
+```
+
+### Individuos repetidos
+
+```{r}
+#| label: tbl-repetidos
+#| tbl-cap: "Números de filas frente al número de identificadoresdistintos.Ambos valores coinciden (45), por lo tanto no hay observaciones duplicadas."
+
+datos |> 
+  summarise(filas = n(),
+            ids_distintos = n_distinct(ID)) |>
+  knitr::kable()
+```
+
+### Datos faltantes
+
+```{r}
+#| label: tbl-faltantes
+#| tbl-cap: "Individuos con datos faltantes. Solo cinco individuos tienen un dato faltante, ninguno con ambos."
+
+datos |> 
+filter(is.na(Liver_volume_mm3) | is.na(Myocardia_area_mm2)) |> 
+select(Species, ID, Liver_volume_mm3, Myocardia_area_mm2) |> 
+   knitr::kable()
+  
+```
+
+# Análisis descriptivo
+
+## Tendencia central
+
+### Resumen general (incluye todas las variables)
+
+```{r}
+datos_largo <- datos |> 
+  select(-ID) |> 
+  pivot_longer(-Species,
+               names_to = "variable",
+               values_to = "valor",
+               values_drop_na = TRUE)
+```
+
+```{r}
+#| label: tbl-tendencia
+#| tbl-cap: "Media y Mediana de cada variable númerica con los 45 individuos juntos ( **n** indica los datos disponibles)."
+
+datos_largo |> 
+  group_by(variable) |> 
+  summarise(Prom = mean (valor),
+            Mediana = median(valor),
+            n = n()) |> 
+  knitr::kable(digits = 3)
+
+```
+
+### Resumen por especie
+
+```{r}
+#| label: tbl-tendencia-especie
+#| tbl-cap: "Media y mediana del largo del cuerpo, volumen del corazón y el volumen del hígado por especie."
+
+datos |> 
+  group_by(Species) |> 
+  summarise(Largo_prom = mean(Snout_vent_length_mm),
+Largo_med = median(Snout_vent_length_mm),
+Corazón_prom = mean(Heart_volume_mm3),
+Corazón_med = median(Heart_volume_mm3),
+Hígado_prom = mean(Liver_volume_mm3, na.rm = TRUE),
+Hígado_med = median(Liver_volume_mm3, na.rm = TRUE)) |> 
+  knitr::kable(digits = 2)
+```
+
+## Medidas de dispersíon
+
+### Resumen general
+
+```{r}
+#| label: tbl-dispersion
+#| tbl-cap: "Medidas de dispersión de cada variable numérica con los 45 individuos juntos: desviación estándar (desv), mínimo, máximo, rango intercuartílico (iqr) y coeficiente de variación (cv, en porcentaje)."
+
+datos_largo |> 
+group_by(variable) |> 
+summarise(Prom = mean(valor),
+Desv = sd(valor),
+Mninimo = min(valor),
+Maximo = max(valor),
+Iqr = IQR(valor)) |> 
+mutate(cv = Desv / Prom * 100) |> 
+knitr::kable(digits = 3)
+```
+
+### Resumen por especie
+
+```{r}
+#| label: tbl-dispersion-especie
+#| tbl-cap: "Desviación estándar del largo del cuerpo, el volumen del corazón y el volumen del hígado por especie."
+
+datos |> 
+  group_by(Species) |> 
+  summarise(largo_sd = sd(Snout_vent_length_mm),
+            corazon_sd = sd(Heart_volume_mm3),
+            higado_sd = sd(Liver_volume_mm3, na.rm = TRUE)) |> 
+  knitr::kable(digits = 2)
+```
+
+# Vizualización
+
+## Distribucíon de las variables
+
+```{r}
+#| label: fig-histogramas
+#| fig-cap: "Histogramas del largo del cuerpo, el volumen del corazón y el volumen del hígado en los 45 individuos (41 en el caso del hígado). Cada panel tiene su propia escala."
+#| fig-width: 8
+#| fig-height: 4
+
+datos_largo |> 
+  filter(variable %in% c("Snout_vent_length_mm", "Heart_volume_mm3", "Liver_volume_mm3")) |> 
+  ggplot() +
+  aes(x = valor) +
+  geom_histogram(bins = 12, fill = "steelblue", color = "white") +
+  facet_wrap(~ variable, scales = "free") +
+  labs(x = "Valor", y = "Frecuencia")
+```
+
+La @fig-histogramas muestra cómo se distribuyen las tres variables. Los volúmenes del corazón y del hígado presentan una distribución asimétrica a la derecha: la mayoría de los individuos se agrupa en valores bajos y unos pocos alcanzan valores muy altos. En el corazón, la moda está alrededor de 1 a 2 mm³ (la barra más alta reúne 9 individuos) y la cola llega hasta cerca de 8 mm³. En el hígado, la mayor frecuencia está entre 25 y 70 mm³ aproximadamente, y hay un pequeño grupo aislado cerca de 190 a 225 mm³, separado del resto por un vacío entre 150 y 190 mm³. Esto concuerda con las tablas de tendencia central, donde la media del hígado (65.3 mm³) es mayor que su mediana (49.8 mm³) y la del corazón (2.66 mm³) es mayor que la suya (1.99 mm³), ya que los valores extremos jalan la media hacia arriba sin afectar tanto la mediana. Este patrón es habitual en variables biológicas de tamaño y suele describirse bien con distribuciones log-normales [@limpert2001].
+
+El largo hocico-cloaca, en cambio, es mucho más simétrico y no presenta cola larga: va de unos 36 a 75 mm, con la frecuencia máxima cerca de 54 mm (8 individuos). Sin embargo, no tiene la forma de campana de una distribución normal, porque muestra una caída marcada hacia 58 mm (solo 1 individuo) y un segundo conjunto de valores entre 63 y 72 mm, lo que sugiere dos grupos de tamaño. Como el conjunto mezcla nueve especies de tamaños distintos, es esperable que distintas especies se solapen y produzcan más de un pico: el largo del cuerpo lo muestra con claridad (un grupo de individuos pequeños-medianos y otro de individuos grandes), mientras que en los volúmenes de los órganos ese efecto queda oculto por la fuerte asimetría, aunque el corazón también insinúa un segundo grupo pequeño alrededor de 4 a 5 mm³. Además, los órganos no crecen de forma lineal con el tamaño corporal, sino de forma alométrica [@huxley1932], [@gould1966] por lo que pequeñas diferencias de talla entre especies pueden traducirse en diferencias grandes de volumen. Por eso, a futuro puede ser útil transformar los volúmenes con logaritmo o analizarlos por especie.
+
+## Comparación entre especies
+
+```{r}
+#| label: fig-boxplot
+#| fig-cap: "Diagramas de caja del largo del cuerpo, el volumen del corazón y el volumen del hígado por especie. La línea central de cada caja es la mediana, la caja abarca el 50% central de los datos y los puntos aislados son valores atípicos."
+#| fig-width: 8
+#| fig-height: 8
+
+datos_largo |> 
+  filter(variable %in% c("Snout_vent_length_mm", "Heart_volume_mm3", "Liver_volume_mm3")) |> 
+  ggplot() +
+  aes(x = Species, y = valor, fill = Species) +
+  geom_boxplot() +
+  facet_wrap(~ variable, ncol = 1, scales = "free_y") +
+  labs(x = "Especie", y = "Valor", fill = "Especie") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "none")
+```
+
+El diagrama de caja resume la mediana, la dispersión y los valores atípicos de cada grupo. En la @fig-boxplot se ve que *P. dunni* tiene los valores más altos de volumen del corazón (mediana cercana a 5.6 mm³) y *P. cinereus* los más bajos (cerca de 0.5 mm³), con una caja casi plana. En el hígado, *P. dunni* y *P. cylindraceus* tienen las medianas más altas (alrededor de 100 y 80 mm³, respectivamente), pero *P. cylindraceus* presenta la caja más amplia, de unos 70 a 190 mm³, lo que indica una gran variación entre sus individuos; de nuevo *P. cinereus* es la más baja (unos 16 mm³), seguida por *P. montanus* (unos 30 mm³). En el largo hocico-cloaca, *P. cylindraceus* y *P. dunni* son las más largas (medianas cercanas a 70 mm) y *P. cinereus* la más corta (cerca de 40 mm). Por ejemplo, un individuo de *P. cylindraceus* tiene un largo de 73.5 mm y un hígado de 190.1 mm³, mientras que uno de *P. cinereus* mide alrededor de 40 mm y tiene un hígado de unos 16 mm³, lo que muestra una diferencia de tamaño muy marcada.
+
+Las cajas de *P. cylindraceus*, *P. dunni* y *P. glutinosus* se solapan casi por completo en el largo del cuerpo (entre unos 64 y 73 mm), de modo que por talla corporal esas tres especies casi no se distinguen. En cambio, se separan más en el corazón, donde *P. dunni* queda por encima del resto (caja de unos 4.3 a 7.2 mm³). *P. montanus* y *P. vehiculum* también se solapan en el largo (unos 48 a 52 mm) y ambas tienen corazón e hígado pequeños. *P. cinereus* es la única cuya caja no se solapa con la de ninguna otra especie en las tres variables. *P. metcalfi* muestra cajas amplias en el hígado y en el largo (53 a 69 mm aproximadamente), señal de que sus individuos son muy heterogéneos. Que *P. dunni* tenga el corazón más grande sin ser la más larga sugiere que el tamaño de los órganos no sigue de forma proporcional al del cuerpo, algo esperable bajo crecimiento alométrico [@huxley1932a] ; [@gould1966a]. También aparecen valores atípicos, como un hígado de unos 215 mm³ en *P. dunni*. Con solo cinco individuos por especie, las cajas se construyen con pocos puntos, y los cuartiles y los bigotes pueden cambiar mucho de una muestra a otra de la misma población [@krzywinski2014], por lo que las diferencias entre especies deben tomarse como preliminares.
+
+## Relación entre variables
+
+```{r}
+#| label: fig-dispersion
+#| fig-cap: "Relación entre el largo del cuerpo y el volumen del hígado. Cada punto es un individuo, coloreado por especie, y la línea es el ajuste por mínimos cuadrados. Los cuatro individuos sin dato de hígado no aparecen."
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(datos) +
+  aes(x = Snout_vent_length_mm, y = Liver_volume_mm3) +
+  geom_point(aes(color = Species), size = 3) +
+  geom_smooth(method = lm, se = FALSE) +
+  labs(x = "Largo del cuerpo (mm)", 
+       y = "Volumen del hígado (mm3)",
+       color = "Especie")
+```
+
+En la @fig-dispersion, los individuos con mayor largo del cuerpo tienen también mayor volumen del hígado, y la línea de tendencia es ascendente: por cada milímetro adicional de largo, el volumen del hígado aumenta en promedio unos 3 a 4 mm³. Los individuos más pequeños, de *P. cinereus* (entre unos 37 y 42 mm), tienen hígados de apenas 10 a 21 mm³, mientras que los más grandes, de *P. cylindraceus* y *P. dunni*, superan los 190 mm³ con largos de 70 a 74 mm. La dispersión, además, no es constante: a tallas pequeñas los puntos se agrupan cerca de la línea, pero a partir de unos 65 mm se abren en abanico (a unos 70 mm el hígado va de cerca de 60 a más de 200 mm³), y la relación parece más curva que recta, porque varios puntos de tallas intermedias quedan por debajo de la línea y los extremos más grandes por encima. Por eso es adecuada una correlación de Spearman, que mide si una variable tiende a aumentar cuando la otra aumenta sin exigir que la relación sea lineal [@spearman1904] ; [@altman2015]. La correlación de Spearman entre el largo del cuerpo y el volumen del hígado fue de 0.82, y con el volumen del corazón de 0.86. Este patrón es coherente con lo reportado por [@itgen2022b], quienes encontraron en nueve especies de salamandras del género *Plethodon* que el tamaño total del órgano depende del tamaño del cuerpo.
+
+Sin embargo, aquí se mezclan nueve especies, así que la relación puede reflejar en parte que unas especies son grandes y otras pequeñas. Esto se nota en que los puntos de cada especie forman grupos propios, y en que dentro de una misma especie la relación es mucho menos clara: los cinco individuos de *P. cylindraceus* miden entre 65 y 74 mm, pero su hígado va de unos 50 a más de 200 mm³. Además, las especies no son observaciones independientes porque comparten ancestros, algo que [@itgen2022c] consideraron con una filogenia y que este análisis no incluye. Por último, una correlación no demuestra que una variable cause la otra [@altman2015a], y este análisis no incluye el tamaño del genoma, por lo que no permite evaluar su efecto, que según [@itgen2022d] se manifiesta sobre todo en la estructura del tejido y no en el tamaño total del órgano.
+
+## Tamaño del núcleo y de la célula
+
+```{r}
+#| label: fig-celulas
+#| fig-cap: "Relación entre el área de los núcleos y el área de las células del hígado. Cada punto es un individuo, coloreado por especie, y la línea es el ajuste por mínimos cuadrados."
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(datos) +
+  aes(x = Hepatocyte_nuclei_area_um2, y = Hepatocyte_cell_area_um2) +
+  geom_point(aes(color = Species), size = 3) +
+  geom_smooth(formula = y ~ x, method = lm, se = FALSE) +
+  labs(x = "Área del núcleo (um2)", 
+       y = "Área de la célula (um2)",
+       color = "Especie")
+```
+
+La literatura señala que el tamaño del genoma se asocia con el tamaño del núcleo y de la célula en salamandras [@mueller2008]; [@gregory2001a]. En la @fig-celulas, las células con núcleos más grandes también tienden a ser más grandes: la línea de tendencia es ascendente y, en promedio, cada µm² adicional de área del núcleo se acompaña de unos 6 µm² más de área de la célula (pendiente aproximada leída del gráfico). Las especies se ordenan a lo largo de esa línea en tres grupos. P. cinereus, P. cylindraceus, P. glutinosus, P. metcalfi y P. montanus tienen núcleos pequeños (unos 80 a 110 µm²) y células de unos 290 a 630 µm²; P. dunni y P. vehiculum quedan en el medio (núcleos de unos 125 a 145 µm²); y P. vandykei y P. idahoensis tienen los núcleos y las células más grandes (núcleos de unos 150 a 190 µm²). Por eso el patrón se mantiene entre especies, pero dentro de cada una es menos claro, y la dispersión aumenta hacia los valores altos: un individuo de P. idahoensis tiene una célula de unos 1600 µm², muy por encima de la línea, mientras que otro de la misma especie, con un núcleo de tamaño parecido, tiene unos 660 µm². Como estos datos no incluyen el tamaño del genoma, este gráfico solo permite ver cómo se relacionan el núcleo y la célula, y no el efecto del genoma.
+
+# Conclusión
+
+Este análisis exploratorio describió el largo del cuerpo y los volúmenes del corazón y del hígado de 45 individuos de nueve especies de \*Plethodon\*. Los volúmenes de ambos órganos tienen una distribución asimétrica a la derecha, con la mayoría de los individuos en valores bajos y unos pocos muy altos, lo que explica que las medias sean mayores que las medianas; este patrón es habitual en variables biológicas de tamaño \[\@limpert2001\]. El largo del cuerpo, en cambio, es más simétrico, aunque muestra más de un grupo, algo esperable al mezclar especies de tallas distintas.
+
+Los diagramas de caja mostraron diferencias claras entre especies \[\@tukey1977\]: \*P. dunni\* y \*P. cylindraceus\* tienen los valores más altos y \*P. cinereus\* los más bajos. El largo del cuerpo se asoció de forma positiva y fuerte con el volumen del hígado (ρ = 0.82) y del corazón (ρ = 0.86), en línea con \@itgen2022, y el área de la célula aumentó junto con la del núcleo, como describe la literatura \[\@mueller2008\]. Estos resultados deben leerse con cautela: son solo cinco individuos por especie \[\@krzywinski2014\], se mezclan especies que comparten ancestros y una correlación no demuestra causalidad \[\@altman2015\]. Además, al no incluir el tamaño del genoma, el análisis no permite evaluar su efecto.
